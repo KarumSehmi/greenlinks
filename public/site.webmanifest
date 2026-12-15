@@ -1,0 +1,9 @@
+{
+  "name": "GreenLinks",
+  "short_name": "GreenLinks",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c1a12",
+  "theme_color": "#0c1a12",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
