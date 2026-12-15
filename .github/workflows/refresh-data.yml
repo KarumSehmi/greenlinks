@@ -1,0 +1,64 @@
+name: Refresh player data
+
+# Re-scrapes Wikipedia for up-to-date careers, rebuilds the game data and daily puzzles,
+# commits the result and (on main) redeploys the site.
+on:
+  schedule:
+    - cron: '0 4 1 * *' # 04:00 UTC on the 1st of every month
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: 'Only scrape this many players (for testing). Leave empty for all.'
+        required: false
+  push:
+    branches: ['claude/**']
+    paths:
+      - scripts/scrape-wikipedia.ts
+      - scripts/lib/infobox.ts
+      - .github/workflows/refresh-data.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data-${{ github.ref }}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Scrape Wikipedia
+        run: node scripts/scrape-wikipedia.ts ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
+        env:
+          WIKI_USER_AGENT: ${{ vars.WIKI_USER_AGENT }}
+      - name: Build game data and puzzles
+        run: node scripts/build-data.ts
+      - name: Commit
+        id: commit
+        run: |
+          git config user.name "greenlinks-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/players.raw.json.gz public/data
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Refresh player data from Wikipedia ($(date -u +%Y-%m-%d))"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: refresh
+    if: needs.refresh.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
