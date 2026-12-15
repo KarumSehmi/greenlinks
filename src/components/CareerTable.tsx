@@ -1,7 +1,7 @@
 import { formatSeason } from '../core/seasons.ts';
 import { useApp } from '../lib/context.ts';
 
-export function CareerTable({ playerKey, showIntl = true }: { playerKey: string; showIntl?: boolean }) {
+export function CareerTable({ playerKey, showIntl = true, highlight }: { playerKey: string; showIntl?: boolean; highlight?: Set<string> }) {
   const { data } = useApp();
   const graph = data.graph;
   const p = graph.byKey(playerKey);
@@ -10,29 +10,21 @@ export function CareerTable({ playerKey, showIntl = true }: { playerKey: string;
   const clubs = career.filter((c) => !c.team.intl);
   const intl = career.filter((c) => c.team.intl);
   const range = (first: number, last: number) => (first === last ? formatSeason(first) : `${formatSeason(first)} – ${formatSeason(last)}`);
+  const row = (c: (typeof career)[number], i: number) => (
+    <li key={i} className={highlight?.has(c.team.label) ? 'hl' : ''}>
+      <span className="ct-years">{range(c.first, c.last)}</span>
+      <span className="ct-team">{c.team.label}</span>
+    </li>
+  );
   return (
     <div className="career">
-      <table>
-        <tbody>
-          {clubs.map((c, i) => (
-            <tr key={`c${i}`}>
-              <td className="career-years">{range(c.first, c.last)}</td>
-              <td>{c.team.label}</td>
-            </tr>
-          ))}
-          {intl.length > 0 && (
-            <tr className="career-divider">
-              <td colSpan={2}>International</td>
-            </tr>
-          )}
-          {intl.map((c, i) => (
-            <tr key={`i${i}`}>
-              <td className="career-years">{range(c.first, c.last)}</td>
-              <td>{c.team.label}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul className="timeline">{clubs.map(row)}</ul>
+      {intl.length > 0 && (
+        <>
+          <p className="career-label">International</p>
+          <ul className="timeline intl">{intl.map(row)}</ul>
+        </>
+      )}
     </div>
   );
 }

@@ -7,6 +7,8 @@ import type { RoundState } from '../lib/storage.ts';
 import { DailyGame } from './DailyGame.tsx';
 import { PlayerInput } from './PlayerInput.tsx';
 import { RoundBoard } from './RoundBoard.tsx';
+import { IconShuffle } from './Icons.tsx';
+import { PartnerCard } from './Partner.tsx';
 
 type Game = { round: RoundState; optimal: string[] };
 
@@ -64,22 +66,20 @@ export function FreePlay() {
   if (game) {
     return (
       <section>
-        <div className="daily-head">
+        <div className="hero">
           <div>
             <p className="eyebrow">Free play</p>
             <h1>Custom link</h1>
           </div>
         </div>
         <RoundBoard round={game.round} optimal={game.optimal} onChange={(round) => setGame({ ...game, round })} />
-        <div className="actions">
+        <div className="next-row">
           <button type="button" className="btn ghost" onClick={() => setGame(null)}>
-            ← New pair
+            ← Choose players
           </button>
-          {game.round.status !== 'playing' && (
-            <button type="button" className="btn primary" onClick={random}>
-              Random pair →
-            </button>
-          )}
+          <button type="button" className={`btn ${game.round.status !== 'playing' ? 'primary' : ''}`} onClick={random}>
+            <IconShuffle size={16} /> Random pair
+          </button>
         </div>
       </section>
     );
@@ -87,10 +87,11 @@ export function FreePlay() {
 
   return (
     <section className="freeplay">
-      <div className="daily-head">
+      <div className="hero">
         <div>
           <p className="eyebrow">Unlimited</p>
           <h1>Free play</h1>
+          <p className="hero-sub">Link any two players you like, or let us pick a pair.</p>
         </div>
       </div>
       <div className="seg">
@@ -103,7 +104,7 @@ export function FreePlay() {
       </div>
 
       {tab === 'custom' ? (
-        <div className="card setup">
+        <div className="panel setup">
           <label>Start player</label>
           <PlayerInput value={start} onChange={setStart} placeholder="e.g. Bukayo Saka" />
           <label>End player</label>
@@ -124,7 +125,7 @@ export function FreePlay() {
             </button>
           </div>
           <div className="random-row">
-            <span className="muted">Or get a random pair from the</span>
+            <span className="muted">Random pair from the</span>
             <select value={poolSize} onChange={(e) => setPoolSize(Number(e.target.value))}>
               <option value={150}>150 most famous</option>
               <option value={300}>300 most famous</option>
@@ -133,12 +134,12 @@ export function FreePlay() {
               <option value={100000}>all players</option>
             </select>
             <button type="button" className="btn" onClick={random}>
-              🎲 Random
+              <IconShuffle size={16} /> Random pair
             </button>
           </div>
         </div>
       ) : (
-        <div className="card archive">
+        <div className="panel archive">
           {dates.length === 0 ? (
             <p className="muted">No past puzzles yet. Come back tomorrow!</p>
           ) : (
@@ -154,6 +155,7 @@ export function FreePlay() {
           )}
         </div>
       )}
+      <PartnerCard />
     </section>
   );
 }

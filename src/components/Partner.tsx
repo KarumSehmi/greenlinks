@@ -1,33 +1,59 @@
 import { partner } from '../lib/partner.ts';
+import { IconApple, IconPlay } from './Icons.tsx';
 
-export function PartnerBadge({ variant = 'footer' }: { variant?: 'footer' | 'card' }) {
-  const hasLinks = partner.appStore || partner.googlePlay;
-  const logo = partner.logo ? <img src={partner.logo} alt={partner.name} className="partner-logo" /> : <span className="partner-word">{partner.name}</span>;
+export function Wordmark() {
   return (
-    <div className={`partner partner--${variant}`}>
-      <span className="partner-label">In partnership with</span>
-      {partner.website ? (
-        <a href={partner.website} target="_blank" rel="noopener" className="partner-brand">
-          {logo}
-        </a>
-      ) : (
-        <span className="partner-brand">{logo}</span>
-      )}
-      {hasLinks && (
-        <div className="store-links">
-          {variant === 'card' && <span className="partner-tagline">{partner.tagline}</span>}
-          {partner.appStore && (
-            <a className="store-btn" href={partner.appStore} target="_blank" rel="noopener">
-               App Store
-            </a>
-          )}
-          {partner.googlePlay && (
-            <a className="store-btn" href={partner.googlePlay} target="_blank" rel="noopener">
-              ▶ Google Play
-            </a>
-          )}
-        </div>
-      )}
+    <span className="yoi-word">
+      You<b>On</b>It
+    </span>
+  );
+}
+
+export function StoreButtons() {
+  return (
+    <div className="stores">
+      <a className="store" href={partner.appStore} target="_blank" rel="noopener">
+        <IconApple size={20} />
+        <span>
+          <small>Download on the</small>App Store
+        </span>
+      </a>
+      <a className="store" href={partner.googlePlay} target="_blank" rel="noopener">
+        <IconPlay size={18} />
+        <span>
+          <small>Get it on</small>Google Play
+        </span>
+      </a>
     </div>
+  );
+}
+
+/** Slim "in partnership with" line for the header area and footer. */
+export function PartnerLine() {
+  return (
+    <a className="partner-line" href={partner.googlePlay} target="_blank" rel="noopener">
+      <span>In partnership with</span>
+      <img src={partner.logo} alt="" width={22} height={22} />
+      <Wordmark />
+    </a>
+  );
+}
+
+/** Full promo card with logo and store buttons. */
+export function PartnerCard() {
+  return (
+    <aside className="partner-card">
+      <img className="pc-logo" src={partner.logo} alt="YouOnIt" width={72} height={72} />
+      <div className="pc-body">
+        <p className="pc-eyebrow">In partnership with</p>
+        <h3>
+          <Wordmark />
+        </h3>
+        <p className="pc-pitch">
+          <strong>{partner.tagline}</strong> {partner.pitch}
+        </p>
+        <StoreButtons />
+      </div>
+    </aside>
   );
 }
