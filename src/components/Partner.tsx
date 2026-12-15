@@ -1,4 +1,4 @@
-import { partner } from '../lib/partner.ts';
+import { partner, storeLink } from '../lib/partner.ts';
 import { IconApple, IconPlay } from './Icons.tsx';
 
 export function Wordmark() {
@@ -12,13 +12,13 @@ export function Wordmark() {
 export function StoreButtons() {
   return (
     <div className="stores">
-      <a className="store" href={partner.appStore} target="_blank" rel="noopener">
+      <a className="store" href={partner.appStore} target="_blank" rel="noopener" aria-label="Download YouOnIt on the App Store">
         <IconApple size={20} />
         <span>
           <small>Download on the</small>App Store
         </span>
       </a>
-      <a className="store" href={partner.googlePlay} target="_blank" rel="noopener">
+      <a className="store" href={partner.googlePlay} target="_blank" rel="noopener" aria-label="Get YouOnIt on Google Play">
         <IconPlay size={18} />
         <span>
           <small>Get it on</small>Google Play
@@ -31,7 +31,7 @@ export function StoreButtons() {
 /** Slim "in partnership with" line for the header area and footer. */
 export function PartnerLine() {
   return (
-    <a className="partner-line" href={partner.googlePlay} target="_blank" rel="noopener">
+    <a className="partner-line" aria-label="In partnership with YouOnIt. Get the app" href={storeLink()} target="_blank" rel="noopener">
       <span>In partnership with</span>
       <img src={partner.logo} alt="" width={22} height={22} />
       <Wordmark />
