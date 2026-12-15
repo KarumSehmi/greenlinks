@@ -1,10 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/context.ts';
+import { buzz, confetti } from '../lib/confetti.ts';
 import { HINT_COST, MAX_INTERMEDIATES, MAX_LIVES, roundScore } from '../lib/scoring.ts';
 import type { RoundState } from '../lib/storage.ts';
-import { ChainView } from './ChainView.tsx';
+import { AttemptLine, ChainView } from './ChainView.tsx';
 import { CareerTable } from './CareerTable.tsx';
-import { PlayerInput, lastClub } from './PlayerInput.tsx';
+import { IconBolt, IconDown, IconEye, IconHeart, IconPlus, IconStar, IconUp, IconX } from './Icons.tsx';
+import { PlayerCard } from './PlayerCard.tsx';
+import { PlayerInput } from './PlayerInput.tsx';
 
 interface Props {
   round: RoundState;
@@ -18,9 +21,12 @@ function sameList(a: (string | null)[], b: string[]): boolean {
 }
 
 export function RoundBoard({ round, optimal, onChange }: Props) {
-  const { data, openPlayer } = useApp();
+  const { data } = useApp();
   const graph = data.graph;
   const [error, setError] = useState<string | null>(null);
+  const [shake, setShake] = useState(0);
+  const [showCareers, setShowCareers] = useState(false);
+  const resultRef = useRef<HTMLDivElement>(null);
   const start = graph.byKey(round.start)!;
   const end = graph.byKey(round.end)!;
   const failed = round.attempts.filter((a) => !a.valid).length;
@@ -28,15 +34,17 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
   const finished = round.status !== 'playing';
   const draft = round.draft.length ? round.draft : [null];
   const hintCost = (round.hints.career ? HINT_COST.career : 0) + (round.hints.reveal ? HINT_COST.reveal : 0);
+  const won = round.status === 'won';
+  const winning = won ? round.attempts[round.attempts.length - 1].chain : null;
 
-  // Show green/yellow/grey feedback on the slots while they still match the last failed attempt.
   const last = round.attempts[round.attempts.length - 1];
-  const lastMids = last ? last.chain.slice(1, -1) : [];
-  const showVerdicts = last && !last.valid && sameList(draft, lastMids);
-  const verdicts = showVerdicts
-    ? graph.checkChain(last.chain.map((k) => graph.byKey(k)!.id), round.mode).verdicts
-    : [];
+  const showVerdicts = last && !last.valid && sameList(draft, last.chain.slice(1, -1));
+  const verdicts = showVerdicts ? graph.checkChain(last.chain.map((k) => graph.byKey(k)!.id), round.mode).verdicts : [];
   let filledIndex = -1;
+
+  useEffect(() => {
+    if (finished) resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [finished]);
 
   const setDraft = (next: (string | null)[]) => {
     setError(null);
@@ -45,153 +53,157 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
 
   const submit = () => {
     const mids = draft.filter((k): k is string => Boolean(k));
-    if (!mids.length) return setError('Add at least one player to link them.');
-    if (mids.includes(round.start) || mids.includes(round.end)) return setError('The start and end players can’t be in the middle of the chain.');
+    if (!mids.length) return setError('Add at least one player to build your chain.');
+    if (mids.includes(round.start) || mids.includes(round.end)) return setError('The start and end players can’t be links in the chain.');
     if (new Set(mids).size !== mids.length) return setError('Each player can only appear once.');
-    if (round.attempts.some((a) => sameList(mids, a.chain.slice(1, -1)))) return setError('You’ve already tried that chain.');
+    if (round.attempts.some((a) => sameList(mids, a.chain.slice(1, -1)))) return setError('You’ve already tried that exact chain.');
     const chain = [round.start, ...mids, round.end];
     const check = graph.checkChain(chain.map((k) => graph.byKey(k)!.id), round.mode);
     const attempts = [...round.attempts, { chain, valid: check.valid }];
     const failedNow = attempts.filter((a) => !a.valid).length;
     let next: RoundState = { ...round, attempts, draft: mids };
     if (check.valid) {
-      next = {
-        ...next,
-        status: 'won',
-        perfect: chain.length <= optimal.length,
-        score: roundScore({ won: true, failedAttempts: failedNow, optimal: chain.length <= optimal.length, hintCost }),
-      };
-    } else if (failedNow >= MAX_LIVES) {
-      next = { ...next, status: 'lost', score: 0 };
+      const perfect = chain.length <= optimal.length;
+      next = { ...next, status: 'won', perfect, score: roundScore({ won: true, failedAttempts: failedNow, optimal: perfect, hintCost }) };
+      confetti({ gold: perfect, count: perfect ? 200 : 120 });
+      buzz([30, 40, 30]);
+    } else {
+      setShake((s) => s + 1);
+      buzz(120);
+      if (failedNow >= MAX_LIVES) next = { ...next, status: 'lost', score: 0 };
     }
     onChange(next);
   };
 
-  const won = round.status === 'won';
-  const winning = won ? round.attempts[round.attempts.length - 1].chain : null;
-
   return (
     <div className="round">
-      <div className="round-meta">
-        <span className={`mode-badge ${round.mode}`}>{round.mode === 'club' ? 'Club team-mates only' : 'Club or international team-mates'}</span>
-        <span className="lives" aria-label={`${lives} lives left`}>
+      <div className="round-top">
+        <span className={`mode ${round.mode}`}>
+          <IconBolt size={13} />
+          {round.mode === 'club' ? 'Club team-mates only' : 'Club or country team-mates'}
+        </span>
+        <span className="lives" aria-label={`${lives} of ${MAX_LIVES} lives left`}>
           {Array.from({ length: MAX_LIVES }, (_, i) => (
-            <span key={i} className={i < lives ? 'life' : 'life lost'}>
-              ●
-            </span>
+            <IconHeart key={i} size={18} className={i < lives ? 'life' : 'life gone'} />
           ))}
         </span>
       </div>
 
-      <div className="board">
-        <button type="button" className="endpoint" onClick={() => openPlayer(start.title)}>
-          <span className="endpoint-label">Start</span>
-          <span className="endpoint-name">{start.name}</span>
-          <span className="endpoint-meta">{[start.position, lastClub(start, graph.teams)].filter(Boolean).join(' · ')}</span>
-        </button>
-
-        {!finished && (
-          <div className="slots">
-            {draft.map((key, i) => {
-              if (key) filledIndex++;
-              const status = key && showVerdicts ? verdicts[filledIndex] : null;
-              return (
-                <div className="slot" key={i}>
-                  <span className="slot-arrow" aria-hidden>
-                    ↓
-                  </span>
-                  <div className="slot-row">
-                    <PlayerInput
-                      value={key}
-                      status={status}
-                      autoFocus={i === draft.length - 1 && !key && round.attempts.length + i > 0}
-                      placeholder={`Link player ${i + 1}`}
-                      onChange={(k) => setDraft(draft.map((v, j) => (j === i ? k : v)))}
-                    />
-                    {draft.length > 1 && (
-                      <div className="slot-tools">
-                        <button type="button" className="icon-btn" disabled={i === 0} aria-label="Move up" onClick={() => {
-                          const n = [...draft];
-                          [n[i - 1], n[i]] = [n[i], n[i - 1]];
-                          setDraft(n);
-                        }}>↑</button>
-                        <button type="button" className="icon-btn" disabled={i === draft.length - 1} aria-label="Move down" onClick={() => {
-                          const n = [...draft];
-                          [n[i + 1], n[i]] = [n[i], n[i + 1]];
-                          setDraft(n);
-                        }}>↓</button>
-                        <button type="button" className="icon-btn" aria-label="Remove slot" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
-                          ×
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-            {draft.length < MAX_INTERMEDIATES && (
-              <button type="button" className="add-slot" onClick={() => setDraft([...draft, null])}>
-                + Add another player
-              </button>
-            )}
-            <span className="slot-arrow" aria-hidden>
-              ↓
-            </span>
-          </div>
-        )}
-
-        {finished && winning && (
-          <div className="slots solved">
-            <ChainView chain={winning} mode={round.mode} hideEnds />
-          </div>
-        )}
-        {finished && !winning && <div className="slots lost-gap">⋯</div>}
-
-        <button type="button" className="endpoint" onClick={() => openPlayer(end.title)}>
-          <span className="endpoint-label">End</span>
-          <span className="endpoint-name">{end.name}</span>
-          <span className="endpoint-meta">{[end.position, lastClub(end, graph.teams)].filter(Boolean).join(' · ')}</span>
-        </button>
-      </div>
-
-      {error && <p className="error">{error}</p>}
+      <PlayerCard player={start} role="start" />
 
       {!finished && (
-        <div className="actions">
-          <button type="button" className="btn primary" onClick={submit}>
+        <div className={`track ${shake ? 'shake' : ''}`} key={shake}>
+          {draft.map((key, i) => {
+            if (key) filledIndex++;
+            const status = key && showVerdicts ? verdicts[filledIndex] : null;
+            return (
+              <div className={`slot ${status ?? ''}`} key={i}>
+                <span className="node" aria-hidden />
+                <div className="slot-main">
+                  <PlayerInput
+                    value={key}
+                    status={status}
+                    autoFocus={i === draft.length - 1 && !key && round.attempts.length + i > 0}
+                    placeholder={i === 0 ? 'Who links them? Search players…' : 'Add the next link…'}
+                    onChange={(k) => setDraft(draft.map((v, j) => (j === i ? k : v)))}
+                    onEnter={submit}
+                  />
+                </div>
+                {draft.length > 1 && (
+                  <div className="slot-tools">
+                    <button type="button" className="icon-btn subtle" disabled={i === 0} aria-label="Move up" onClick={() => {
+                      const n = [...draft];
+                      [n[i - 1], n[i]] = [n[i], n[i - 1]];
+                      setDraft(n);
+                    }}>
+                      <IconUp size={16} />
+                    </button>
+                    <button type="button" className="icon-btn subtle" disabled={i === draft.length - 1} aria-label="Move down" onClick={() => {
+                      const n = [...draft];
+                      [n[i + 1], n[i]] = [n[i], n[i + 1]];
+                      setDraft(n);
+                    }}>
+                      <IconDown size={16} />
+                    </button>
+                    <button type="button" className="icon-btn subtle" aria-label="Remove link" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
+                      <IconX size={16} />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {draft.length < MAX_INTERMEDIATES && (
+            <button type="button" className="add-link" onClick={() => setDraft([...draft, null])}>
+              <IconPlus size={16} /> Add a link
+            </button>
+          )}
+        </div>
+      )}
+
+      {finished && winning && (
+        <div className="track solved">
+          <ChainView chain={winning} mode={round.mode} hideEnds highlight />
+        </div>
+      )}
+      {finished && !winning && (
+        <div className="track lost">
+          <span className="lost-text">No link found</span>
+        </div>
+      )}
+
+      <PlayerCard player={end} role="end" />
+
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {showVerdicts && !finished && (
+        <div className="legend">
+          <span className="lg good">Linked both sides</span>
+          <span className="lg partial">One side</span>
+          <span className="lg bad">Not linked</span>
+        </div>
+      )}
+
+      {!finished && (
+        <div className="action-bar">
+          <div className="hint-row">
+            <button
+              type="button"
+              className={`hint ${round.hints.career ? 'used' : ''}`}
+              onClick={() => {
+                if (!round.hints.career) onChange({ ...round, hints: { ...round.hints, career: true } });
+                setShowCareers((s) => (round.hints.career ? !s : true));
+              }}
+            >
+              <IconEye size={15} /> Careers {round.hints.career ? (showCareers ? '· hide' : '· show') : <em>−{HINT_COST.career}</em>}
+            </button>
+            <button
+              type="button"
+              className={`hint ${round.hints.reveal ? 'used' : ''}`}
+              disabled={round.hints.reveal}
+              onClick={() => onChange({ ...round, hints: { ...round.hints, reveal: true } })}
+            >
+              <IconStar size={14} /> Reveal a link {!round.hints.reveal && <em>−{HINT_COST.reveal}</em>}
+            </button>
+          </div>
+          <button type="button" className="btn primary big" onClick={submit}>
             Check chain
           </button>
         </div>
       )}
 
-      {showVerdicts && (
-        <p className="feedback-key">
-          <span className="key good">Linked both sides</span>
-          <span className="key partial">Linked one side</span>
-          <span className="key bad">Not linked</span>
+      {!finished && round.hints.reveal && (
+        <p className="reveal">
+          <IconStar size={14} /> A shortest chain goes through <strong>{graph.byKey(optimal[1])?.name}</strong>
         </p>
       )}
 
-      {!finished && (
-        <div className="hints">
-          {!round.hints.career ? (
-            <button type="button" className="btn ghost" onClick={() => onChange({ ...round, hints: { ...round.hints, career: true } })}>
-              Show both careers (−{HINT_COST.career})
-            </button>
-          ) : null}
-          {!round.hints.reveal ? (
-            <button type="button" className="btn ghost" onClick={() => onChange({ ...round, hints: { ...round.hints, reveal: true } })}>
-              Reveal a link player (−{HINT_COST.reveal})
-            </button>
-          ) : (
-            <p className="hint-reveal">
-              One shortest chain goes through <strong>{graph.byKey(optimal[1])?.name}</strong>.
-            </p>
-          )}
-        </div>
-      )}
-      {!finished && round.hints.career && (
-        <div className="career-hints">
+      {!finished && round.hints.career && showCareers && (
+        <div className="careers">
           <div>
             <h4>{start.name}</h4>
             <CareerTable playerKey={start.title} showIntl={round.mode === 'both'} />
@@ -204,32 +216,35 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
       )}
 
       {round.attempts.some((a) => !a.valid) && (
-        <details className="attempts" open={!finished}>
-          <summary>Your attempts ({round.attempts.length})</summary>
+        <div className="attempts">
+          <p className="attempts-title">Attempts</p>
           {round.attempts.map((a, i) => (
-            <div className="attempt" key={i}>
-              <span className={`attempt-tag ${a.valid ? 'ok' : 'bad'}`}>{a.valid ? '✓' : '✗'} Attempt {i + 1}</span>
-              <ChainView chain={a.chain} mode={round.mode} compact />
+            <div className={`attempt ${a.valid ? 'ok' : 'bad'}`} key={i}>
+              <span className="attempt-num">{a.valid ? '✓' : i + 1}</span>
+              <AttemptLine chain={a.chain} mode={round.mode} />
             </div>
           ))}
-        </details>
+        </div>
       )}
 
       {finished && (
-        <div className={`round-result ${won ? 'won' : 'lost'}`}>
-          <h3>
+        <div className={`result ${won ? (round.perfect ? 'perfect' : 'won') : 'lost'}`} ref={resultRef}>
+          <p className="result-eyebrow">{won ? (round.perfect ? 'Perfect link' : 'Linked') : 'Out of lives'}</p>
+          <p className="result-points">
+            +{round.score}
+            <small> pts</small>
+          </p>
+          <p className="result-sub">
             {won
-              ? winning!.length <= optimal.length
-                ? 'Perfect link! Shortest possible chain.'
-                : `Linked in ${winning!.length - 2} players.`
-              : 'Out of lives.'}
-          </h3>
-          <p className="round-points">+{round.score} points</p>
-          {(!won || winning!.length > optimal.length) && (
-            <>
-              <p className="muted">A shortest chain ({optimal.length - 2} player{optimal.length === 3 ? '' : 's'}):</p>
+              ? round.perfect
+                ? 'You found a shortest possible chain.'
+                : `Your chain used ${winning!.length - 2} players; the best uses ${optimal.length - 2}.`
+              : 'Here’s one way to link them:'}
+          </p>
+          {(!won || !round.perfect) && (
+            <div className="track solved optimal">
               <ChainView chain={optimal} mode={round.mode} />
-            </>
+            </div>
           )}
         </div>
       )}

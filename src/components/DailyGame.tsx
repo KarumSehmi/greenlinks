@@ -3,9 +3,13 @@ import { puzzleFor } from '../lib/data.ts';
 import { useApp } from '../lib/context.ts';
 import { getStanding, onlineEnabled, submitScore, type DailyStanding } from '../lib/firebase.ts';
 import { MAX_ROUND_SCORE } from '../lib/scoring.ts';
-import { loadDay, loadNickname, recordDaily, saveDay, saveNickname, type DayState, type RoundState } from '../lib/storage.ts';
+import { loadDay, loadNickname, loadStats, recordDaily, saveDay, saveNickname, type DayState, type RoundState } from '../lib/storage.ts';
+import { IconCheck, IconFlame, IconShare, IconStar, IconX } from './Icons.tsx';
+import { PartnerCard } from './Partner.tsx';
 import { RoundBoard } from './RoundBoard.tsx';
-import { PartnerBadge } from './Partner.tsx';
+import { ScoreRing } from './ScoreRing.tsx';
+
+const ROUND_NAMES = ['Warm-up', 'Tricky', 'Club only'];
 
 function freshRound(r: { start: string; end: string; mode: RoundState['mode'] }): RoundState {
   return { start: r.start, end: r.end, mode: r.mode, attempts: [], status: 'playing', hints: { career: false, reveal: false }, score: 0, draft: [null] };
@@ -20,9 +24,11 @@ export function DailyGame({ date, archive = false }: { date: string; archive?: b
   const puzzle = useMemo(() => puzzleFor(data, date), [data, date]);
   const [state, setState] = useState<DayState>(() => {
     const saved = loadDay(date);
-    const matches = saved && saved.rounds.length === puzzle.rounds.length && saved.rounds.every((r, i) => r.start === puzzle.rounds[i].start && r.end === puzzle.rounds[i].end);
+    const matches =
+      saved && saved.rounds.length === puzzle.rounds.length && saved.rounds.every((r, i) => r.start === puzzle.rounds[i].start && r.end === puzzle.rounds[i].end);
     return matches ? saved : { date, current: 0, rounds: puzzle.rounds.map(freshRound) };
   });
+  const [streak, setStreak] = useState(() => loadStats().streak);
 
   useEffect(() => saveDay(state), [state]);
 
@@ -30,66 +36,112 @@ export function DailyGame({ date, archive = false }: { date: string; archive?: b
   const total = state.rounds.reduce((n, r) => n + r.score, 0);
   const maxTotal = state.rounds.length * MAX_ROUND_SCORE;
   const round = state.rounds[state.current];
+  const [showSummary, setShowSummary] = useState(done);
 
   useEffect(() => {
-    if (done && !archive) recordDaily(date, total);
+    if (done && !archive) setStreak(recordDaily(date, total).streak);
   }, [done, archive, date, total]);
 
   const update = (r: RoundState) => setState((s) => ({ ...s, rounds: s.rounds.map((x, i) => (i === s.current ? r : x)) }));
+  const nextIndex = state.rounds.findIndex((r) => r.status === 'playing');
 
   return (
     <section className="daily">
-      <div className="daily-head">
+      <div className="hero">
         <div>
-          <p className="eyebrow">{archive ? 'Archive' : 'Daily puzzle'}</p>
+          <p className="eyebrow">{archive ? 'From the archive' : 'Today’s puzzle'}</p>
           <h1>{prettyDate(date)}</h1>
         </div>
-        <div className="score-pill" aria-label="Score">
-          {total}
-          <small>/{maxTotal}</small>
+        <div className="hero-side">
+          {!archive && streak > 0 && (
+            <span className="streak" title="Daily streak">
+              <IconFlame size={15} /> {streak}
+            </span>
+          )}
+          <span className="hero-score">
+            {total}
+            <small>/{maxTotal}</small>
+          </span>
         </div>
       </div>
 
-      <nav className="round-tabs" aria-label="Rounds">
+      <nav className="stepper" aria-label="Rounds">
         {state.rounds.map((r, i) => (
           <button
             type="button"
             key={i}
-            className={`round-tab ${i === state.current ? 'current' : ''} ${r.status}`}
-            onClick={() => setState((s) => ({ ...s, current: i }))}
+            className={`step ${i === state.current && !showSummary ? 'current' : ''} ${r.status}`}
+            onClick={() => {
+              setShowSummary(false);
+              setState((s) => ({ ...s, current: i }));
+            }}
           >
-            <span>Round {i + 1}</span>
-            <small>{r.status === 'playing' ? ['Warm-up', 'Tricky', 'Club only'][i] ?? '' : r.status === 'won' ? `+${r.score}` : '✗'}</small>
+            <span className="step-dot">{r.status === 'won' ? r.perfect ? <IconStar size={13} /> : <IconCheck size={13} /> : r.status === 'lost' ? <IconX size={13} /> : i + 1}</span>
+            <span className="step-text">
+              <span>Round {i + 1}</span>
+              <small>{r.status === 'playing' ? ROUND_NAMES[i] : `+${r.score} pts`}</small>
+            </span>
           </button>
         ))}
+        {done && (
+          <button type="button" className={`step summary-step ${showSummary ? 'current' : ''}`} onClick={() => setShowSummary(true)}>
+            <span className="step-dot">
+              <IconStar size={13} />
+            </span>
+            <span className="step-text">
+              <span>Result</span>
+              <small>{total} pts</small>
+            </span>
+          </button>
+        )}
       </nav>
 
-      <RoundBoard key={`${date}-${state.current}`} round={round} optimal={puzzle.rounds[state.current].optimal} onChange={update} />
-
-      {round.status !== 'playing' && !done && (
-        <div className="actions">
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => setState((s) => ({ ...s, current: s.rounds.findIndex((r) => r.status === 'playing') }))}
-          >
-            Next round →
-          </button>
-        </div>
+      {showSummary && done ? (
+        <DaySummary state={state} total={total} maxTotal={maxTotal} archive={archive} onSubmitted={() => setState((s) => ({ ...s, submitted: true }))} />
+      ) : (
+        <>
+          <RoundBoard key={`${date}-${state.current}`} round={round} optimal={puzzle.rounds[state.current].optimal} onChange={update} />
+          {round.status !== 'playing' && (
+            <div className="next-row">
+              {done ? (
+                <button type="button" className="btn primary big" onClick={() => (setShowSummary(true), scrollTo({ top: 0, behavior: 'smooth' }))}>
+                  See your result
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn primary big"
+                  onClick={() => {
+                    setState((s) => ({ ...s, current: nextIndex }));
+                    scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  Next round →
+                </button>
+              )}
+            </div>
+          )}
+        </>
       )}
-
-      {done && <DaySummary state={state} total={total} maxTotal={maxTotal} archive={archive} onSubmitted={() => setState((s) => ({ ...s, submitted: true }))} />}
     </section>
   );
 }
 
 function shareText(state: DayState, total: number, maxTotal: number): string {
   const lines = state.rounds.map((r, i) => {
-    const marks = r.attempts.map((a) => (a.valid ? '🟩' : '🟥')).join('');
-    const star = r.perfect ? '⭐' : '';
-    return `R${i + 1} ${marks}${star} ${r.score}`;
+    const marks = r.attempts.map((a) => (a.valid ? '🟩' : '🟥')).join('') || '⬛';
+    return `R${i + 1} ${marks}${r.perfect ? '⭐' : ''}`;
   });
-  return `🔗 GreenLinks ${state.date}: ${total}/${maxTotal}\n${lines.join('\n')}\nhttps://www.greenlinks.club`;
+  return `GreenLinks ${state.date}\n${total}/${maxTotal} 🔗\n${lines.join('\n')}\ngreenlinks.club`;
+}
+
+function verdict(total: number, max: number): string {
+  const r = total / max;
+  if (r >= 0.95) return 'World class.';
+  if (r >= 0.8) return 'Ballon d’Or form.';
+  if (r >= 0.6) return 'Solid shift.';
+  if (r >= 0.3) return 'Scrappy, but points on the board.';
+  return 'Tough day at the office.';
 }
 
 function DaySummary({ state, total, maxTotal, archive, onSubmitted }: { state: DayState; total: number; maxTotal: number; archive: boolean; onSubmitted: () => void }) {
@@ -109,21 +161,32 @@ function DaySummary({ state, total, maxTotal, archive, onSubmitted }: { state: D
     setTimeout(() => setCopied(false), 2000);
   };
   return (
-    <div className="summary card">
-      <h2>{total >= maxTotal * 0.8 ? 'Superb!' : total >= maxTotal * 0.5 ? 'Nice work!' : 'Done for today'}</h2>
-      <p className="summary-score">
-        {total}
-        <small> / {maxTotal}</small>
-      </p>
-      <pre className="share-preview">{text}</pre>
-      <div className="actions">
-        <button type="button" className="btn primary" onClick={share}>
-          {copied ? 'Copied!' : 'Share result'}
+    <div className="summary">
+      <div className="ticket">
+        <p className="eyebrow">{archive ? 'Archive result' : 'Today’s result'}</p>
+        <ScoreRing score={total} max={maxTotal} />
+        <h2>{verdict(total, maxTotal)}</h2>
+        <ul className="ticket-rounds">
+          {state.rounds.map((r, i) => (
+            <li key={i}>
+              <span className="tr-name">Round {i + 1}</span>
+              <span className="tr-marks">
+                {r.attempts.map((a, j) => (
+                  <span key={j} className={`mark ${a.valid ? 'ok' : 'bad'}`} />
+                ))}
+                {r.perfect && <IconStar size={14} className="tr-star" />}
+              </span>
+              <span className="tr-pts">{r.score}</span>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="btn primary big" onClick={share}>
+          <IconShare size={18} /> {copied ? 'Copied to clipboard' : 'Share result'}
         </button>
+        {!archive && <NextPuzzleCountdown />}
       </div>
       {!archive && onlineEnabled && <Leaderboard state={state} total={total} onSubmitted={onSubmitted} />}
-      {!archive && <NextPuzzleCountdown />}
-      <PartnerBadge variant="card" />
+      <PartnerCard />
     </div>
   );
 }
@@ -138,7 +201,11 @@ function NextPuzzleCountdown() {
   midnight.setHours(24, 0, 0, 0);
   const s = Math.max(0, Math.floor((midnight.getTime() - now) / 1000));
   const hms = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, '0')).join(':');
-  return <p className="muted countdown">Next puzzle in {hms}</p>;
+  return (
+    <p className="countdown">
+      Next puzzle in <strong>{hms}</strong>
+    </p>
+  );
 }
 
 function Leaderboard({ state, total, onSubmitted }: { state: DayState; total: number; onSubmitted: () => void }) {
@@ -147,11 +214,9 @@ function Leaderboard({ state, total, onSubmitted }: { state: DayState; total: nu
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const refresh = () => getStanding(state.date, total).then(setStanding).catch(() => setErr('Leaderboard is unavailable right now.'));
   useEffect(() => {
-    if (state.submitted) refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.submitted]);
+    if (state.submitted) getStanding(state.date, total).then(setStanding).catch(() => setErr('Leaderboard is unavailable right now.'));
+  }, [state.submitted, state.date, total]);
 
   const submit = async () => {
     setBusy(true);
@@ -168,30 +233,32 @@ function Leaderboard({ state, total, onSubmitted }: { state: DayState; total: nu
   };
 
   return (
-    <div className="leaderboard">
+    <div className="board-card">
+      <h3>Today’s leaderboard</h3>
       {!state.submitted ? (
         <div className="lb-submit">
-          <input value={name} maxLength={20} placeholder="Your name (optional)" onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={20} placeholder="Your name" onChange={(e) => setName(e.target.value)} />
           <button type="button" className="btn" disabled={busy} onClick={submit}>
-            {busy ? 'Submitting…' : 'Join today’s leaderboard'}
+            {busy ? 'Posting…' : 'Post score'}
           </button>
         </div>
       ) : standing ? (
         <>
           <p className="lb-standing">
-            You beat <strong>{standing.beaten}%</strong> of {standing.players} player{standing.players === 1 ? '' : 's'} today.
+            You beat <strong>{standing.beaten}%</strong> of {standing.players.toLocaleString()} player{standing.players === 1 ? '' : 's'} today.
           </p>
           <ol className="lb-list">
             {standing.top.map((e, i) => (
               <li key={i} className={e.mine ? 'mine' : ''}>
-                <span>{e.name}</span>
-                <span>{e.score}</span>
+                <span className="lb-rank">{i + 1}</span>
+                <span className="lb-name">{e.name}</span>
+                <span className="lb-score">{e.score}</span>
               </li>
             ))}
           </ol>
         </>
       ) : (
-        <p className="muted">Loading leaderboard…</p>
+        <p className="muted">Loading…</p>
       )}
       {err && <p className="error">{err}</p>}
     </div>
