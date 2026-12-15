@@ -4,18 +4,59 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>GreenLinks – the daily football connections game</title>
-    <meta name="description" content="Link two footballers through team-mates they shared a club or country with. A new puzzle every day." />
+    <meta name="description" content="Link two footballers through team-mates who shared a club or country in the same season. Three rounds, three lives, a new puzzle every day. Free, no sign-up." />
+    <link rel="canonical" href="https://greenlinks.club/" />
     <meta name="theme-color" content="#04120c" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="GreenLinks" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GreenLinks" />
+    <meta property="og:url" content="https://greenlinks.club/" />
     <meta property="og:title" content="GreenLinks – the daily football connections game" />
     <meta property="og:description" content="Link two footballers through their team-mates. Three rounds, three lives, a new puzzle every day." />
-    <meta property="og:url" content="https://www.greenlinks.club/" />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://greenlinks.club/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="GreenLinks: De Bruyne to Aké to Salah" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="GreenLinks – the daily football connections game" />
+    <meta name="twitter:description" content="Link two footballers through their team-mates. A new puzzle every day." />
+    <meta name="twitter:image" content="https://greenlinks.club/og.jpg" />
+
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
+    <link rel="preconnect" href="https://en.wikipedia.org" crossorigin />
+    <link rel="preconnect" href="https://upload.wikimedia.org" />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "GreenLinks",
+        "url": "https://greenlinks.club/",
+        "applicationCategory": "GameApplication",
+        "genre": "Football trivia",
+        "operatingSystem": "Any",
+        "description": "The daily football connections game: link two footballers through team-mates who shared a club or country in the same season.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "GBP" }
+      }
+    </script>
+    <style>
+      html,body{background:#04120c;color:#ecfdf5;margin:0}
+      #boot{min-height:100dvh;display:grid;place-items:center}
+      #boot span{width:12px;height:12px;border-radius:50%;background:#34d399;display:inline-block;margin:0 4px;animation:b 1s infinite ease-in-out}
+      #boot span:nth-child(2){animation-delay:.12s}#boot span:nth-child(3){animation-delay:.24s}
+      @keyframes b{50%{transform:translateY(-10px);opacity:1}0%,100%{opacity:.5}}
+    </style>
   </head>
   <body>
-    <div id="root"></div>
-    <noscript>GreenLinks needs JavaScript to run.</noscript>
+    <div id="root"><div id="boot" aria-label="Loading GreenLinks"><div><span></span><span></span><span></span></div></div></div>
+    <noscript><p style="text-align:center;padding:40px">GreenLinks needs JavaScript to run.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

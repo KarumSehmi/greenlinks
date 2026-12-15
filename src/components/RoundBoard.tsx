@@ -75,8 +75,19 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
     onChange(next);
   };
 
+  const announcement = !last
+    ? ''
+    : last.valid
+      ? `Correct! ${round.perfect ? 'Perfect chain. ' : ''}${round.score} points.`
+      : round.status === 'lost'
+        ? 'Out of lives. The answer is shown below.'
+        : `Not quite. ${lives} ${lives === 1 ? 'life' : 'lives'} left.`;
+
   return (
     <div className="round">
+      <p className="sr-only" aria-live="polite">
+        {announcement}
+      </p>
       <div className="round-top">
         <span className={`mode ${round.mode}`}>
           <IconBolt size={13} />
@@ -102,6 +113,7 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
                 <div className="slot-main">
                   <PlayerInput
                     value={key}
+                    onRemove={draft.length > 1 ? () => setDraft(draft.filter((_, j) => j !== i)) : undefined}
                     status={status}
                     autoFocus={i === draft.length - 1 && !key && round.attempts.length + i > 0}
                     placeholder={i === 0 ? 'Who links them? Search players…' : 'Add the next link…'}
@@ -110,7 +122,7 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
                   />
                 </div>
                 {draft.length > 1 && (
-                  <div className="slot-tools">
+                  <div className="slot-tools" role="group" aria-label={`Reorder link ${i + 1}`}>
                     <button type="button" className="icon-btn subtle" disabled={i === 0} aria-label="Move up" onClick={() => {
                       const n = [...draft];
                       [n[i - 1], n[i]] = [n[i], n[i - 1]];
@@ -125,9 +137,11 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
                     }}>
                       <IconDown size={16} />
                     </button>
-                    <button type="button" className="icon-btn subtle" aria-label="Remove link" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
-                      <IconX size={16} />
-                    </button>
+                    {!key && (
+                      <button type="button" className="icon-btn subtle" aria-label="Remove this empty link" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
+                        <IconX size={16} />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

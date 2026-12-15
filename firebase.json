@@ -37,7 +37,7 @@
         "headers": [
           {
             "key": "Cache-Control",
-            "value": "public, max-age=300, must-revalidate"
+            "value": "no-cache"
           }
         ]
       },
@@ -52,6 +52,15 @@
       },
       {
         "source": "**/*.@(html|webmanifest)",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/sw.js",
         "headers": [
           {
             "key": "Cache-Control",

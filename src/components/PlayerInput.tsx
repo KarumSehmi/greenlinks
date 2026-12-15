@@ -14,9 +14,11 @@ interface Props {
   autoFocus?: boolean;
   disabled?: boolean;
   onEnter?: () => void;
+  /** Remove the whole slot instead of just clearing it. */
+  onRemove?: () => void;
 }
 
-export function PlayerInput({ value, onChange, placeholder = 'Search for a player…', status, autoFocus, disabled, onEnter }: Props) {
+export function PlayerInput({ value, onChange, placeholder = 'Search for a player…', status, autoFocus, disabled, onEnter, onRemove }: Props) {
   const { data, openPlayer } = useApp();
   const graph = data.graph;
   const [text, setText] = useState('');
@@ -41,7 +43,7 @@ export function PlayerInput({ value, onChange, placeholder = 'Search for a playe
           <span className="chip-meta">{[currentClub(graph, selected), country(graph, selected)].filter(Boolean).join(' · ')}</span>
         </button>
         {!disabled && (
-          <button type="button" className="icon-btn subtle" aria-label={`Remove ${selected.name}`} onClick={() => onChange(null)}>
+          <button type="button" className="icon-btn subtle" aria-label={`Remove ${selected.name}`} onClick={() => (onRemove ? onRemove() : onChange(null))}>
             <IconX size={16} />
           </button>
         )}
@@ -56,6 +58,7 @@ export function PlayerInput({ value, onChange, placeholder = 'Search for a playe
         disabled={disabled}
         autoFocus={autoFocus}
         placeholder={placeholder}
+        aria-label={placeholder}
         role="combobox"
         aria-expanded={open && results.length > 0}
         aria-controls={listId}
