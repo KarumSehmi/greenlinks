@@ -122,17 +122,23 @@ console.log(`Players: ${compact.players.length}, teams: ${compact.teams.length},
 const graph = new PlayerGraph(compact);
 const ranked = graph.players.map((p) => p.id); // already sorted by popularity
 const today = args.from ?? new Date().toISOString().slice(0, 10);
+const addDays = (d: string, n: number) => new Date(new Date(`${d}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
+// Keep every day people may already be playing (today and tomorrow, for time zones ahead of UTC).
+const keepBefore = addDays(today, 2);
 const existingPath = `${OUT_DIR}/puzzles.json`;
 const kept: PuzzleDay[] = existsSync(existingPath)
   ? readJson<PuzzleSchedule>(existingPath).days.filter(
-      (d) => d.date < today && d.rounds.every((r) => r.optimal.every((t) => graph.byKey(t))),
+      (d) => d.date < keepBefore && d.rounds.every((r) => r.optimal.every((t) => graph.byKey(t))),
     )
   : [];
 
 const days: PuzzleDay[] = [...kept];
-const recent: number[][] = [];
+const recent: number[][] = kept
+  .slice(-21)
+  .map((d) => d.rounds.flatMap((r) => [graph.byKey(r.start)!.id, graph.byKey(r.end)!.id]));
 const dayCount = Number(args.days);
-const start = new Date(`${today}T00:00:00Z`);
+const firstNew = kept.length && kept[kept.length - 1].date >= today ? addDays(kept[kept.length - 1].date, 1) : today;
+const start = new Date(`${firstNew}T00:00:00Z`);
 for (let i = 0; i < dayCount; i++) {
   const date = new Date(start.getTime() + i * 86400000).toISOString().slice(0, 10);
   const recentlyUsed = new Set(recent.slice(-21).flat());
@@ -147,4 +153,4 @@ writeFileSync(
   `${OUT_DIR}/manifest.json`,
   JSON.stringify({ players: playersFile, puzzles: 'puzzles.json', generatedAt: raw.generatedAt, source: raw.source }, null, 2),
 );
-console.log(`Puzzles: kept ${kept.length} past days, generated ${dayCount} from ${today}`);
+console.log(`Puzzles: kept ${kept.length} past days, generated ${dayCount} from ${firstNew}`);

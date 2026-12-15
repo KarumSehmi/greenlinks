@@ -132,7 +132,7 @@ function shareText(state: DayState, total: number, maxTotal: number): string {
     const marks = r.attempts.map((a) => (a.valid ? '🟩' : '🟥')).join('') || '⬛';
     return `R${i + 1} ${marks}${r.perfect ? '⭐' : ''}`;
   });
-  return `GreenLinks ${state.date}\n${total}/${maxTotal} 🔗\n${lines.join('\n')}\ngreenlinks.club`;
+  return `GreenLinks ${state.date}\n${total}/${maxTotal} 🔗\n${lines.join('\n')}\nhttps://${location.host}`;
 }
 
 function verdict(total: number, max: number): string {
@@ -152,11 +152,24 @@ function DaySummary({ state, total, maxTotal, archive, onSubmitted }: { state: D
       try {
         await navigator.share({ text });
         return;
-      } catch {
-        /* fall back to clipboard */
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return; // they closed the share sheet
       }
     }
-    await navigator.clipboard.writeText(text);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Older browsers or blocked clipboard: fall back to a hidden textarea.
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -237,7 +250,7 @@ function Leaderboard({ state, total, onSubmitted }: { state: DayState; total: nu
       <h3>Today’s leaderboard</h3>
       {!state.submitted ? (
         <div className="lb-submit">
-          <input value={name} maxLength={20} placeholder="Your name" onChange={(e) => setName(e.target.value)} />
+          <input value={name} maxLength={20} placeholder="Your name" aria-label="Name for the leaderboard" onChange={(e) => setName(e.target.value)} />
           <button type="button" className="btn" disabled={busy} onClick={submit}>
             {busy ? 'Posting…' : 'Post score'}
           </button>

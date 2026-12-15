@@ -19,12 +19,17 @@ let cache: Promise<GameData> | null = null;
 
 export function loadGameData(): Promise<GameData> {
   cache ??= (async () => {
-    const manifest = (await fetch('/data/manifest.json', { cache: 'no-cache' }).then(ok)) as Manifest;
-    const [players, schedule] = await Promise.all([
-      fetch(`/data/${manifest.players}`).then(ok) as Promise<CompactDataset>,
-      fetch(`/data/${manifest.puzzles}`, { cache: 'no-cache' }).then(ok) as Promise<PuzzleSchedule>,
-    ]);
-    return { graph: new PlayerGraph(players), schedule, manifest };
+    const load = async (fresh: boolean) => {
+      const init: RequestInit = fresh ? { cache: 'reload' } : {};
+      const manifest = (await fetch('/data/manifest.json', init).then(ok)) as Manifest;
+      const [players, schedule] = await Promise.all([
+        fetch(`/data/${manifest.players}`).then(ok) as Promise<CompactDataset>,
+        fetch(`/data/${manifest.puzzles}`, init).then(ok) as Promise<PuzzleSchedule>,
+      ]);
+      return { graph: new PlayerGraph(players), schedule, manifest };
+    };
+    // A manifest cached from before a deploy can point at a data file that no longer exists.
+    return load(false).catch(() => load(true));
   })();
   cache.catch(() => (cache = null));
   return cache;

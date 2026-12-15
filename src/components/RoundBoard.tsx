@@ -26,6 +26,13 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [shake, setShake] = useState(0);
   const [showCareers, setShowCareers] = useState(false);
+  // Hints cost points, so they need a second tap to confirm.
+  const [arming, setArming] = useState<'career' | 'reveal' | null>(null);
+  useEffect(() => {
+    if (!arming) return;
+    const t = setTimeout(() => setArming(null), 3500);
+    return () => clearTimeout(t);
+  }, [arming]);
   const resultRef = useRef<HTMLDivElement>(null);
   const start = graph.byKey(round.start)!;
   const end = graph.byKey(round.end)!;
@@ -75,14 +82,25 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
     onChange(next);
   };
 
+  const announcement = !last
+    ? ''
+    : last.valid
+      ? `Correct! ${round.perfect ? 'Perfect chain. ' : ''}${round.score} points.`
+      : round.status === 'lost'
+        ? 'Out of lives. The answer is shown below.'
+        : `Not quite. ${lives} ${lives === 1 ? 'life' : 'lives'} left.`;
+
   return (
     <div className="round">
+      <p className="sr-only" aria-live="polite">
+        {announcement}
+      </p>
       <div className="round-top">
         <span className={`mode ${round.mode}`}>
           <IconBolt size={13} />
           {round.mode === 'club' ? 'Club team-mates only' : 'Club or country team-mates'}
         </span>
-        <span className="lives" aria-label={`${lives} of ${MAX_LIVES} lives left`}>
+        <span className="lives" role="img" aria-label={`${lives} of ${MAX_LIVES} lives left`}>
           {Array.from({ length: MAX_LIVES }, (_, i) => (
             <IconHeart key={i} size={18} className={i < lives ? 'life' : 'life gone'} />
           ))}
@@ -102,6 +120,7 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
                 <div className="slot-main">
                   <PlayerInput
                     value={key}
+                    onRemove={draft.length > 1 ? () => setDraft(draft.filter((_, j) => j !== i)) : undefined}
                     status={status}
                     autoFocus={i === draft.length - 1 && !key && round.attempts.length + i > 0}
                     placeholder={i === 0 ? 'Who links them? Search players…' : 'Add the next link…'}
@@ -110,7 +129,7 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
                   />
                 </div>
                 {draft.length > 1 && (
-                  <div className="slot-tools">
+                  <div className="slot-tools" role="group" aria-label={`Reorder link ${i + 1}`}>
                     <button type="button" className="icon-btn subtle" disabled={i === 0} aria-label="Move up" onClick={() => {
                       const n = [...draft];
                       [n[i - 1], n[i]] = [n[i], n[i - 1]];
@@ -125,9 +144,11 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
                     }}>
                       <IconDown size={16} />
                     </button>
-                    <button type="button" className="icon-btn subtle" aria-label="Remove link" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
-                      <IconX size={16} />
-                    </button>
+                    {!key && (
+                      <button type="button" className="icon-btn subtle" aria-label="Remove this empty link" onClick={() => setDraft(draft.filter((_, j) => j !== i))}>
+                        <IconX size={16} />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -168,38 +189,47 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
         </div>
       )}
 
+      {!finished && round.hints.reveal && (
+        <p className="reveal">
+          <IconStar size={14} /> A shortest chain goes through <strong>{graph.byKey(optimal[1])?.name}</strong>
+        </p>
+      )}
+
       {!finished && (
         <div className="action-bar">
           <div className="hint-row">
             <button
               type="button"
-              className={`hint ${round.hints.career ? 'used' : ''}`}
+              className={`hint ${round.hints.career ? 'used' : ''} ${arming === 'career' ? 'armed' : ''}`}
               onClick={() => {
-                if (!round.hints.career) onChange({ ...round, hints: { ...round.hints, career: true } });
-                setShowCareers((s) => (round.hints.career ? !s : true));
+                if (round.hints.career) return setShowCareers((s) => !s);
+                if (arming !== 'career') return setArming('career');
+                setArming(null);
+                onChange({ ...round, hints: { ...round.hints, career: true } });
+                setShowCareers(true);
               }}
             >
-              <IconEye size={15} /> Careers {round.hints.career ? (showCareers ? '· hide' : '· show') : <em>−{HINT_COST.career}</em>}
+              <IconEye size={15} />{' '}
+              {round.hints.career ? (showCareers ? 'Hide careers' : 'Show careers') : arming === 'career' ? <>Tap again · <em>−{HINT_COST.career}</em></> : <>Careers <em>−{HINT_COST.career}</em></>}
             </button>
             <button
               type="button"
-              className={`hint ${round.hints.reveal ? 'used' : ''}`}
+              className={`hint ${round.hints.reveal ? 'used' : ''} ${arming === 'reveal' ? 'armed' : ''}`}
               disabled={round.hints.reveal}
-              onClick={() => onChange({ ...round, hints: { ...round.hints, reveal: true } })}
+              onClick={() => {
+                if (arming !== 'reveal') return setArming('reveal');
+                setArming(null);
+                onChange({ ...round, hints: { ...round.hints, reveal: true } });
+              }}
             >
-              <IconStar size={14} /> Reveal a link {!round.hints.reveal && <em>−{HINT_COST.reveal}</em>}
+              <IconStar size={14} />{' '}
+              {round.hints.reveal ? 'Link revealed' : arming === 'reveal' ? <>Tap again · <em>−{HINT_COST.reveal}</em></> : <>Reveal a link <em>−{HINT_COST.reveal}</em></>}
             </button>
           </div>
           <button type="button" className="btn primary big" onClick={submit}>
             Check chain
           </button>
         </div>
-      )}
-
-      {!finished && round.hints.reveal && (
-        <p className="reveal">
-          <IconStar size={14} /> A shortest chain goes through <strong>{graph.byKey(optimal[1])?.name}</strong>
-        </p>
       )}
 
       {!finished && round.hints.career && showCareers && (

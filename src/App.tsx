@@ -6,7 +6,7 @@ import { HelpModal, PlayerModal, StatsModal } from './components/Modals.tsx';
 import { PartnerLine } from './components/Partner.tsx';
 import { AppContext } from './lib/context.ts';
 import { loadGameData, todayKey, type GameData } from './lib/data.ts';
-import { loadSeenHelp, saveSeenHelp } from './lib/storage.ts';
+import { isDayInProgress, loadSeenHelp, saveSeenHelp } from './lib/storage.ts';
 
 type View = 'daily' | 'free';
 
@@ -16,20 +16,44 @@ export function App() {
   const [view, setView] = useState<View>(() => (location.hash === '#free' ? 'free' : 'daily'));
   const [modal, setModal] = useState<'help' | 'stats' | null>(() => (loadSeenHelp() ? null : 'help'));
   const [player, setPlayer] = useState<string | null>(null);
-  const [today, setToday] = useState(todayKey);
+  // The day being played stays pinned at midnight if a game is in progress, so nothing is lost.
+  const [playDate, setPlayDate] = useState(todayKey);
+  const [newDay, setNewDay] = useState<string | null>(null);
+  const [freeOpened, setFreeOpened] = useState(view === 'free');
 
   useEffect(() => {
     loadGameData().then(setData, (e: Error) => setError(e.message));
   }, []);
 
   useEffect(() => {
-    const t = setInterval(() => setToday(todayKey()), 30_000);
-    return () => clearInterval(t);
-  }, []);
+    const check = () => {
+      const now = todayKey();
+      if (now === playDate) return;
+      if (isDayInProgress(playDate)) setNewDay(now);
+      else {
+        setPlayDate(now);
+        setNewDay(null);
+      }
+    };
+    const t = setInterval(check, 30_000);
+    const onVisible = () => document.visibilityState === 'visible' && check();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [playDate]);
 
   useEffect(() => {
-    history.replaceState(null, '', view === 'free' ? '#free' : location.pathname);
+    if (view === 'free') setFreeOpened(true);
+    history.replaceState(null, '', location.pathname + location.search + (view === 'free' ? '#free' : ''));
   }, [view]);
+
+  const startNewDay = () => {
+    if (newDay) setPlayDate(newDay);
+    setNewDay(null);
+    setView('daily');
+  };
 
   const openPlayer = useCallback((key: string) => setPlayer(key), []);
   const closeModal = () => {
@@ -64,10 +88,10 @@ export function App() {
           </span>
         </a>
         <nav className="tabs" aria-label="Game mode">
-          <button type="button" className={view === 'daily' ? 'on' : ''} onClick={() => setView('daily')}>
+          <button type="button" className={view === 'daily' ? 'on' : ''} aria-pressed={view === 'daily'} onClick={() => setView('daily')}>
             Daily
           </button>
-          <button type="button" className={view === 'free' ? 'on' : ''} onClick={() => setView('free')}>
+          <button type="button" className={view === 'free' ? 'on' : ''} aria-pressed={view === 'free'} onClick={() => setView('free')}>
             Free play
           </button>
         </nav>
@@ -105,9 +129,25 @@ export function App() {
           </div>
         ) : (
           <AppContext.Provider value={{ data, openPlayer }}>
-            <div className="view" key={view}>
-              {view === 'daily' ? <DailyGame key={today} date={today} /> : <FreePlay />}
-            </div>
+            {newDay && (
+              <div className="new-day" role="status">
+                <span>Tomorrow’s puzzle is ready.</span>
+                <button type="button" className="btn primary" onClick={startNewDay}>
+                  Play it
+                </button>
+              </div>
+            )}
+            {view === 'daily' && (
+              <div className="view">
+                <DailyGame key={playDate} date={playDate} />
+              </div>
+            )}
+            {/* Free play stays mounted so switching tabs never loses a game in progress. */}
+            {freeOpened && (
+              <div className="view" hidden={view !== 'free'}>
+                <FreePlay />
+              </div>
+            )}
             {player && <PlayerModal playerKey={player} onClose={() => setPlayer(null)} />}
           </AppContext.Provider>
         )}

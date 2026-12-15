@@ -52,6 +52,7 @@ async function flush() {
         prop: 'pageimages',
         piprop: 'thumbnail',
         pithumbsize: '240',
+        pilimit: '50',
         redirects: '1',
         titles: batch.join('|'),
       });

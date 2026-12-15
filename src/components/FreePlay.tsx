@@ -105,16 +105,16 @@ export function FreePlay() {
 
       {tab === 'custom' ? (
         <div className="panel setup">
-          <label>Start player</label>
-          <PlayerInput value={start} onChange={setStart} placeholder="e.g. Bukayo Saka" />
-          <label>End player</label>
-          <PlayerInput value={end} onChange={setEnd} placeholder="e.g. Andrea Pirlo" />
-          <label>Links allowed</label>
-          <div className="seg small">
-            <button type="button" className={mode === 'both' ? 'on' : ''} onClick={() => setMode('both')}>
+          <label htmlFor="fp-start">Start player</label>
+          <PlayerInput id="fp-start" label="Start player" value={start} onChange={setStart} placeholder="e.g. Bukayo Saka" />
+          <label htmlFor="fp-end">End player</label>
+          <PlayerInput id="fp-end" label="End player" value={end} onChange={setEnd} placeholder="e.g. Andrea Pirlo" />
+          <span className="label" id="fp-mode">Links allowed</span>
+          <div className="seg small" role="group" aria-labelledby="fp-mode">
+            <button type="button" className={mode === 'both' ? 'on' : ''} aria-pressed={mode === 'both'} onClick={() => setMode('both')}>
               Club + international
             </button>
-            <button type="button" className={mode === 'club' ? 'on' : ''} onClick={() => setMode('club')}>
+            <button type="button" className={mode === 'club' ? 'on' : ''} aria-pressed={mode === 'club'} onClick={() => setMode('club')}>
               Clubs only
             </button>
           </div>

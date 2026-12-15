@@ -1,7 +1,10 @@
 import type { Player, PlayerGraph } from './graph.ts';
 import { normalizeName } from './normalize.ts';
 
-/** Autocomplete over player names: prefix matches on the full name or any word, ranked by popularity. */
+/**
+ * Autocomplete over player names. An exact name match comes first; after that any name with a
+ * word starting with the query ranks by popularity, so "salah" finds Mohamed Salah first.
+ */
 export function searchPlayers(graph: PlayerGraph, query: string, limit = 8): Player[] {
   const q = normalizeName(query);
   if (q.length < 2) return [];
@@ -10,9 +13,8 @@ export function searchPlayers(graph: PlayerGraph, query: string, limit = 8): Pla
     const n = p.norm;
     let score: number;
     if (n === q) score = 0;
-    else if (n.startsWith(q)) score = 1;
-    else if (n.includes(' ' + q)) score = 2;
-    else if (q.length >= 3 && n.includes(q)) score = 3;
+    else if (n.startsWith(q) || n.includes(' ' + q)) score = 1;
+    else if (q.length >= 3 && n.includes(q)) score = 2;
     else continue;
     scored.push({ p, score });
   }

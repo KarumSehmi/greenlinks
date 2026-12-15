@@ -51,6 +51,8 @@ describe('PlayerGraph', () => {
   it('searches with accents and surnames', () => {
     expect(searchPlayers(g, 'unal')[0].name).toBe('Ünal Echo');
     expect(searchPlayers(g, 'two')[0].name).toBe('Bravo Two');
+    // surname prefix ranks by popularity, not below a weaker first-name match
+    expect(searchPlayers(g, 'echo')[0].name).toBe('Ünal Echo');
   });
 });
 
