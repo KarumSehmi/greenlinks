@@ -8,6 +8,7 @@
     <link rel="canonical" href="https://greenlinks.club/" />
     <meta name="theme-color" content="#04120c" />
     <meta name="color-scheme" content="dark" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="GreenLinks" />
@@ -49,13 +50,14 @@
     <style>
       html,body{background:#04120c;color:#ecfdf5;margin:0}
       #boot{min-height:100dvh;display:grid;place-items:center}
+      .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
       #boot span{width:12px;height:12px;border-radius:50%;background:#34d399;display:inline-block;margin:0 4px;animation:b 1s infinite ease-in-out}
       #boot span:nth-child(2){animation-delay:.12s}#boot span:nth-child(3){animation-delay:.24s}
       @keyframes b{50%{transform:translateY(-10px);opacity:1}0%,100%{opacity:.5}}
     </style>
   </head>
   <body>
-    <div id="root"><div id="boot" aria-label="Loading GreenLinks"><div><span></span><span></span><span></span></div></div></div>
+    <div id="root"><div id="boot" aria-label="Loading GreenLinks"><h1 class="sr-only">GreenLinks: the daily football game where you link two players through shared team-mates</h1><div><span></span><span></span><span></span></div></div></div>
     <noscript><p style="text-align:center;padding:40px">GreenLinks needs JavaScript to run.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

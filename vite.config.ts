@@ -21,6 +21,6 @@ function preloadData(): Plugin {
 
 export default defineConfig({
   plugins: [react(), preloadData()],
-  build: { target: 'es2022', sourcemap: true, chunkSizeWarningLimit: 700 },
+  build: { target: 'es2022', sourcemap: false, chunkSizeWarningLimit: 700 },
   test: { environment: 'node', include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'] },
 });

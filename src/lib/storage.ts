@@ -52,7 +52,36 @@ const write = (key: string, value: unknown) => {
   }
 };
 
-export const loadDay = (date: string) => read<DayState>(`gl:day:${date}`);
+const isRound = (r: unknown): r is RoundState => {
+  const x = r as RoundState;
+  return (
+    !!x &&
+    typeof x.start === 'string' &&
+    typeof x.end === 'string' &&
+    Array.isArray(x.attempts) &&
+    Array.isArray(x.draft) &&
+    !!x.hints &&
+    ['playing', 'won', 'lost'].includes(x.status)
+  );
+};
+
+/** Saved progress for a day, or null if missing or written by an incompatible version. */
+export const loadDay = (date: string): DayState | null => {
+  const d = read<DayState>(`gl:day:${date}`);
+  return d && Array.isArray(d.rounds) && d.rounds.every(isRound) && typeof d.current === 'number' ? d : null;
+};
+export const clearDay = (date: string) => {
+  try {
+    localStorage.removeItem(`gl:day:${date}`);
+  } catch {
+    /* ignore */
+  }
+};
+/** A day the player has started but not finished. */
+export const isDayInProgress = (date: string) => {
+  const d = loadDay(date);
+  return !!d && d.rounds.some((r) => r.status === 'playing') && d.rounds.some((r) => r.attempts.length > 0 || r.draft.some(Boolean) || r.status !== 'playing');
+};
 export const saveDay = (state: DayState) => write(`gl:day:${state.date}`, state);
 
 export const emptyStats = (): Stats => ({ played: 0, totalScore: 0, best: 0, streak: 0, maxStreak: 0, history: {} });
