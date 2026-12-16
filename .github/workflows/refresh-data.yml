@@ -13,6 +13,13 @@ on:
       max_pages:
         description: 'Refresh only this many of the stalest players and keep the rest. Leave empty for as many as time allows.'
         required: false
+  # Pushing scraper changes to a claude/** branch runs a quick refresh of the 2,000 stalest players there.
+  push:
+    branches: ['claude/**']
+    paths:
+      - scripts/scrape-wikipedia.ts
+      - scripts/lib/infobox.ts
+      - .github/workflows/refresh-data.yml
 
 permissions:
   contents: write
@@ -35,7 +42,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Scrape Wikipedia
-        run: node scripts/scrape-wikipedia.ts --concurrency 1 --max-minutes 300 ${{ inputs.max_pages && format('--max-pages {0}', inputs.max_pages) || '' }} ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
+        run: node scripts/scrape-wikipedia.ts --concurrency 1 --max-minutes 300 ${{ github.event_name == 'push' && '--max-pages 2000' || inputs.max_pages && format('--max-pages {0}', inputs.max_pages) || '' }} ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
         env:
           WIKI_USER_AGENT: ${{ vars.WIKI_USER_AGENT }}
       - name: Build game data and puzzles
