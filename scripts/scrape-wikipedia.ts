@@ -2,7 +2,10 @@
  * Scrapes up-to-date player careers from Wikipedia (via the MediaWiki API, not HTML scraping)
  * and writes data/players.raw.json.gz. Run `npm run data:build` afterwards.
  *
- *   node scripts/scrape-wikipedia.ts [--limit 200] [--concurrency 2]
+ *   node scripts/scrape-wikipedia.ts [--limit 200] [--concurrency 2] [--max-minutes 300]
+ *
+ * With --max-minutes, it stops fetching when time runs out and keeps the previous data for
+ * any players it didn't reach, so a slow run still produces a usable (partly refreshed) file.
  *
  * Set WIKI_USER_AGENT to identify yourself to Wikimedia (recommended by their API policy),
  * e.g. WIKI_USER_AGENT="GreenLinksBot/2.0 (https://www.greenlinks.club; you@example.com)".
@@ -10,7 +13,7 @@
 import { parseArgs } from 'node:util';
 import type { RawDataset, RawPlayer } from '../src/core/types.ts';
 import { stripDisambiguation } from '../src/core/normalize.ts';
-import { writeJson } from './lib/io.ts';
+import { existsSync, readJson, writeJson } from './lib/io.ts';
 import { normalizeTitle, parseFootballInfobox } from './lib/infobox.ts';
 
 const { values: args } = parseArgs({
@@ -19,6 +22,7 @@ const { values: args } = parseArgs({
     concurrency: { type: 'string', default: '2' },
     out: { type: 'string', default: 'data/players.raw.json.gz' },
     categories: { type: 'string' },
+    'max-minutes': { type: 'string' },
   },
 });
 
@@ -32,8 +36,18 @@ const CATEGORIES = args.categories?.split(',') ?? [
 ];
 
 const API = 'https://en.wikipedia.org/w/api.php';
-const USER_AGENT = process.env.WIKI_USER_AGENT ?? 'GreenLinksDataBot/2.0 (football trivia game; data refresh script)';
+const USER_AGENT = process.env.WIKI_USER_AGENT?.trim() || 'GreenLinksDataBot/2.0 (football trivia game; data refresh script)';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const startedAt = Date.now();
+const deadline = args['max-minutes'] ? startedAt + Number(args['max-minutes']) * 60_000 : Infinity;
+
+class RetryableError extends Error {
+  waitMs?: number;
+  constructor(message: string, waitMs?: number) {
+    super(message);
+    this.waitMs = waitMs;
+  }
+}
 
 type ApiResponse = Record<string, any>;
 
@@ -42,14 +56,17 @@ async function api(params: Record<string, string>): Promise<ApiResponse> {
   for (let attempt = 1; ; attempt++) {
     try {
       const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT, 'Api-User-Agent': USER_AGENT } });
-      if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
+      if (res.status === 429 || res.status >= 500) {
+        const retryAfter = Number(res.headers.get('retry-after'));
+        throw new RetryableError(`HTTP ${res.status}`, retryAfter > 0 ? retryAfter * 1000 : undefined);
+      }
       const json = (await res.json()) as ApiResponse;
       if (json.error?.code === 'maxlag') throw new Error('maxlag');
       if (json.error) throw new Error(`API error ${json.error.code}: ${json.error.info}`);
       return json;
     } catch (err) {
       if (attempt >= 6) throw err;
-      const wait = 1000 * 2 ** attempt;
+      const wait = Math.max((err as RetryableError).waitMs ?? 0, 1000 * 2 ** attempt);
       console.warn(`  retry ${attempt} in ${wait}ms (${(err as Error).message})`);
       await sleep(wait);
     }
@@ -102,7 +119,13 @@ async function main() {
   const players: RawPlayer[] = [];
   let skipped = 0;
   const batches = chunk(list, 50);
+  const fetched = new Set<string>();
+  let stoppedEarly = false;
   await pool(batches, Number(args.concurrency), async (batch, i) => {
+    if (Date.now() > deadline) {
+      stoppedEarly = true;
+      return;
+    }
     const pages = new Map<number, ApiResponse>();
     await apiAll(
       { action: 'query', prop: 'revisions|pageviews', rvprop: 'content', rvslots: 'main', pvipdays: '60', titles: batch.join('|') },
@@ -113,7 +136,9 @@ async function main() {
         }
       },
     );
+    for (const t of batch) fetched.add(t);
     for (const page of pages.values()) {
+      fetched.add(page.title);
       const text: string | undefined = page.revisions?.[0]?.slots?.main?.content;
       const info = text ? parseFootballInfobox(text) : null;
       if (!info || (!info.clubs.length && !info.intl.length)) {
@@ -125,6 +150,20 @@ async function main() {
     }
     if (i % 20 === 0) console.log(`Batch ${i + 1}/${batches.length}: ${players.length} players, ${skipped} skipped`);
   });
+
+  // Out of time: keep last run's data for players we didn't reach, so nobody disappears.
+  if (stoppedEarly && existsSync(args.out!)) {
+    const previous = readJson<RawDataset>(args.out!);
+    const wanted = new Set(list);
+    let reused = 0;
+    for (const p of previous.players) {
+      if (wanted.has(p.title) && !fetched.has(p.title)) {
+        players.push(p);
+        reused++;
+      }
+    }
+    console.log(`Time limit reached after ${fetched.size} pages: kept previous data for ${reused} players not refreshed this run`);
+  }
 
   // 3. Resolve team links through redirects so "Inter Milan" and "F.C. Internazionale Milano" are one team.
   const teamTitles = new Set<string>();

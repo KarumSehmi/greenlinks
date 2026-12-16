@@ -26,7 +26,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 350
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
     steps:
@@ -38,7 +38,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - name: Scrape Wikipedia
-        run: node scripts/scrape-wikipedia.ts ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
+        run: node scripts/scrape-wikipedia.ts --concurrency 1 --max-minutes 300 ${{ inputs.limit && format('--limit {0}', inputs.limit) || '' }}
         env:
           WIKI_USER_AGENT: ${{ vars.WIKI_USER_AGENT }}
       - name: Build game data and puzzles
