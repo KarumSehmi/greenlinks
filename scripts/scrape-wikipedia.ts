@@ -113,6 +113,11 @@ async function main() {
     console.log(`Category:${cat}: +${titles.size - before} (total ${titles.size})`);
   }
   let list = [...titles].sort();
+  // Refresh the stalest players first, so a run that hits its time limit picks up where the last one stopped.
+  if (existsSync(args.out!)) {
+    const fresh = new Set(readJson<RawDataset>(args.out!).players.filter((p) => p.views !== undefined && p.views > 0).map((p) => p.title));
+    list = [...list.filter((t) => !fresh.has(t)), ...list.filter((t) => fresh.has(t))];
+  }
   if (args.limit) list = list.slice(0, Number(args.limit));
 
   // 2. Fetch wikitext + page views in batches of 50.
