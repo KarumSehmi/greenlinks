@@ -23,6 +23,7 @@ const { values: args } = parseArgs({
     out: { type: 'string', default: 'data/players.raw.json.gz' },
     categories: { type: 'string' },
     'max-minutes': { type: 'string' },
+    'max-pages': { type: 'string' },
   },
 });
 
@@ -115,7 +116,9 @@ async function main() {
   let list = [...titles].sort();
   // Refresh the stalest players first, so a run that hits its time limit picks up where the last one stopped.
   if (existsSync(args.out!)) {
-    const fresh = new Set(readJson<RawDataset>(args.out!).players.filter((p) => p.views !== undefined && p.views > 0).map((p) => p.title));
+    // Stale = never scraped from Wikipedia: no page views, or only the old site's unlinked team names.
+    const isFresh = (p: RawPlayer) => !!p.views && [...p.clubs, ...p.intl].some((c) => c.team !== c.label);
+    const fresh = new Set(readJson<RawDataset>(args.out!).players.filter(isFresh).map((p) => p.title));
     list = [...list.filter((t) => !fresh.has(t)), ...list.filter((t) => fresh.has(t))];
   }
   if (args.limit) list = list.slice(0, Number(args.limit));
@@ -127,7 +130,7 @@ async function main() {
   const fetched = new Set<string>();
   let stoppedEarly = false;
   await pool(batches, Number(args.concurrency), async (batch, i) => {
-    if (Date.now() > deadline) {
+    if (Date.now() > deadline || (args['max-pages'] && i * 50 >= Number(args['max-pages']))) {
       stoppedEarly = true;
       return;
     }
@@ -167,7 +170,7 @@ async function main() {
         reused++;
       }
     }
-    console.log(`Time limit reached after ${fetched.size} pages: kept previous data for ${reused} players not refreshed this run`);
+    console.log(`Stopped early after ${fetched.size} pages: kept previous data for ${reused} players not refreshed this run`);
   }
 
   // 3. Resolve team links through redirects so "Inter Milan" and "F.C. Internazionale Milano" are one team.
