@@ -116,8 +116,8 @@ async function main() {
   let list = [...titles].sort();
   // Refresh the stalest players first, so a run that hits its time limit picks up where the last one stopped.
   if (existsSync(args.out!)) {
-    // Stale = never scraped from Wikipedia: no page views, or only the old site's unlinked team names.
-    const isFresh = (p: RawPlayer) => !!p.views && [...p.clubs, ...p.intl].some((c) => c.team !== c.label);
+    // Stale = never scraped from Wikipedia. The old site's data has no page views or no appearance counts.
+    const isFresh = (p: RawPlayer) => !!p.views && [...p.clubs, ...p.intl].some((c) => c.apps !== undefined);
     const fresh = new Set(readJson<RawDataset>(args.out!).players.filter(isFresh).map((p) => p.title));
     list = [...list.filter((t) => !fresh.has(t)), ...list.filter((t) => fresh.has(t))];
   }
