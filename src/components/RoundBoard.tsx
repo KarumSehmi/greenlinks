@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../lib/context.ts';
+import { formatSeasonList } from '../core/seasons.ts';
+import { shortPosition } from '../lib/playerMeta.ts';
 import { buzz, confetti } from '../lib/confetti.ts';
 import { HINT_COST, MAX_INTERMEDIATES, MAX_LIVES, roundScore } from '../lib/scoring.ts';
 import type { RoundState } from '../lib/storage.ts';
@@ -35,6 +37,22 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
   }, [arming]);
   const resultRef = useRef<HTMLDivElement>(null);
   const start = graph.byKey(round.start)!;
+  // The clue points to where the first link is (team and seasons, plus their position),
+  // without naming them, so the player still has to work it out.
+  const clue = (() => {
+    const first = graph.byKey(optimal[1]);
+    if (!first) return null;
+    const shared = graph.sharedTeams(start.id, first.id, round.mode)[0];
+    const pos = shortPosition(first.position).toLowerCase() || 'player';
+    const who = `${/^[aeiou]/.test(pos) ? 'an' : 'a'} ${pos}`;
+    if (!shared) return <>Look for {who} who played with {start.name}.</>;
+    return (
+      <>
+        Look for {who} who played with {start.name} at <strong>{shared.team.label}</strong> in{' '}
+        <strong>{formatSeasonList(shared.seasons)}</strong>.
+      </>
+    );
+  })();
   const end = graph.byKey(round.end)!;
   const failed = round.attempts.filter((a) => !a.valid).length;
   const lives = MAX_LIVES - failed;
@@ -191,7 +209,7 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
 
       {!finished && round.hints.reveal && (
         <p className="reveal">
-          <IconStar size={14} /> A shortest chain goes through <strong>{graph.byKey(optimal[1])?.name}</strong>
+          <IconStar size={14} /> {clue}
         </p>
       )}
 
@@ -223,7 +241,7 @@ export function RoundBoard({ round, optimal, onChange }: Props) {
               }}
             >
               <IconStar size={14} />{' '}
-              {round.hints.reveal ? 'Link revealed' : arming === 'reveal' ? <>Tap again · <em>−{HINT_COST.reveal}</em></> : <>Reveal a link <em>−{HINT_COST.reveal}</em></>}
+              {round.hints.reveal ? 'Clue used' : arming === 'reveal' ? <>Tap again · <em>−{HINT_COST.reveal}</em></> : <>Get a clue <em>−{HINT_COST.reveal}</em></>}
             </button>
           </div>
           <button type="button" className="btn primary big" onClick={submit}>

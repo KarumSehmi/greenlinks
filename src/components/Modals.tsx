@@ -52,7 +52,7 @@ export function HelpModal({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <p className="muted small">
-        Hints cost points: careers −{HINT_COST.career}, reveal a link −{HINT_COST.reveal}. Careers come from Wikipedia and are counted by season, so a
+        Hints cost points: careers −{HINT_COST.career}, a clue to the first link −{HINT_COST.reveal}. Careers come from Wikipedia and are counted by season, so a
         January signing counts from the following season.
       </p>
     </Modal>
